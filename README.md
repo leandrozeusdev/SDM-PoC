@@ -15,8 +15,16 @@ python run_poc.py
 python run_poc.py --help          # todos os parâmetros
 ```
 
-Saídas em `outputs/`: `adequabilidade_media.npy`, `adequabilidade_dp.npy`,
-`mapa_binario.npy`, `relatorio.json` e `mapas.png` (se o matplotlib estiver instalado).
+Saídas em `outputs/`:
+- `relatorio_poc.pdf`: relatório de 4 páginas (resumo, pré-análise, avaliação, mapas), regerado a cada execução;
+- `relatorio.json`: os mesmos números em formato de máquina;
+- `adequabilidade_media.npy`, `adequabilidade_dp.npy`, `mapa_binario.npy`: os mapas.
+
+`python run_poc.py --png` também salva cada página do PDF como PNG em `outputs/paginas/`.
+
+O relatório se atualiza sozinho. As métricas e os mapas vêm da execução. A lista de
+fontes estudadas e as pendências vêm de `docs/*.md`: as pendências saem da seção
+"Pontos em aberto" da nota mais recente.
 
 ## Estrutura
 
@@ -28,6 +36,7 @@ Saídas em `outputs/`: `adequabilidade_media.npy`, `adequabilidade_dp.npy`,
 | `sdm/model.py` | `MaxEntLike` (features l/q/h + regularização L1) |
 | `sdm/replicates.py` | bootstrap / crossvalidate (jackknife) / subsample |
 | `sdm/evaluation.py` | AUC/ROC, limites MTP/P10/MaxSSS, matriz de confusão, classes de Metz |
+| `sdm/report.py` | Relatório PDF |
 | `docs/` | Uma nota por documento estudado, ligando teoria a decisões no código |
 
 ## Experimentos que reproduzem o guia

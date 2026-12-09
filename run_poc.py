@@ -37,6 +37,7 @@ def main() -> None:
     ap.add_argument("--reps", type=int, default=10)
     ap.add_argument("--threshold", choices=["mtp", "p10", "maxsss"], default="p10")
     ap.add_argument("--outdir", default="outputs")
+    ap.add_argument("--png", action="store_true", help="salva também as páginas do PDF como PNG")
     args = ap.parse_args()
 
     # ---------------------------------------------------------------- dados
@@ -52,8 +53,11 @@ def main() -> None:
     print(f"registros brutos: {len(raw)} | dentro da área com dados: {len(occ)}")
     occ = pre.remove_duplicates_by_pixel(occ, g)
     print(f"após remover duplicatas por pixel: {len(occ)}")
+    n_dedup = len(occ)
     occ = pre.thin_by_distance(occ, args.thin_km, seed=args.seed)
     print(f"após filtro espacial de {args.thin_km} km: {len(occ)}")
+    funnel = [("brutos", len(raw)), ("com dados ambientais", int(ok.sum())),
+              ("sem duplicata no pixel", n_dedup), (f"após filtro de {args.thin_km:g} km", len(occ))]
 
     area_m = pre.accessible_area(g, land.valid, occ, args.buffer_km)
     bg = pre.sample_background(g, area_m, args.n_background, seed=args.seed)
@@ -84,12 +88,13 @@ def main() -> None:
 
     valid_flat = land.valid.ravel()
     X_grid = stack.reshape(len(vi), -1).T[valid_flat]
-    preds, aucs_test, aucs_train, thr_list, conf_list, n_params = [], [], [], [], [], []
+    preds, aucs_test, aucs_train, thr_list, conf_list, n_params, rocs = [], [], [], [], [], [], []
     for train, test in rep.splits(len(occ), method, reps, seed=args.seed):
         m = MaxEntLike(args.features, args.rm).fit(X_occ[train], X_bg)
         s_train, s_test, s_bg = m.predict(X_occ[train]), m.predict(X_occ[test]), m.predict(X_bg)
         aucs_train.append(ev.auc(s_train, s_bg))
         aucs_test.append(ev.auc(s_test, s_bg))
+        rocs.append(ev.roc_curve(s_test, s_bg)[:2])
         thr = ev.thresholds(s_train, s_test, s_bg)
         thr_list.append(thr)
         conf_list.append(ev.confusion(s_test, s_bg, thr[args.threshold]))
@@ -144,27 +149,26 @@ def main() -> None:
     (out / "relatorio.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+        from sdm.report import build_pdf
     except ImportError:
-        print(f"\nsaídas em {out.resolve()} (instale matplotlib para gerar a figura)")
+        print(f"\nsaídas em {out.resolve()} (instale matplotlib para gerar o PDF)")
         return
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4.2))
-    ax[0].imshow(sp["suitability"], cmap="viridis", vmin=0, vmax=1)
-    ax[0].set_title("Adequabilidade verdadeira")
-    ax[1].imshow(mean_map, cmap="viridis", vmin=0, vmax=1)
-    ax[1].set_title(f"Modelo (média de {len(preds)} réplicas)")
-    ax[2].imshow(binary, cmap="Greys")
-    ax[2].set_title(f"Binário (limite {args.threshold} = {thr_mean[args.threshold]:.2f})")
-    r, c = g.xy_to_rc(occ)
-    for a in ax:
-        a.scatter(c, r, s=6, c="red")
-        a.axvline(0.65 * (g.ncols - 1), color="white", ls="--", lw=0.8)
-        a.set_xticks([]); a.set_yticks([])
-    fig.tight_layout()
-    fig.savefig(out / "mapas.png", dpi=120)
-    print(f"\nsaídas em {out.resolve()}")
+    results = {
+        "fonte_dados": "dados sintéticos (espécie virtual)",
+        "params": vars(args), "grid": g, "valido": land.valid, "nomes": land.names,
+        "funil": funnel, "xy_bruto": raw, "xy_final": occ, "area_m": area_m,
+        "correlacao": corr, "pca_explicada": pca["explained"], "variaveis": keep,
+        "metodo": method, "n_reps": len(preds), "n_parametros": n_params, "n_final": len(occ),
+        "rocs": rocs, "aucs_treino": aucs_train, "aucs_teste": aucs_test,
+        "auc_teste": auc_m, "auc_teste_dp": auc_sd, "auc_treino": float(np.mean(aucs_train)),
+        "auc_classe": ev.metz_class(auc_m), "limites": thr_mean, "limite_nome": args.threshold,
+        "confusao": conf_mean, "mapa_media": mean_map, "mapa_dp": sd_map, "mapa_binario": binary,
+        "verdade": sp["suitability"], "rho": rho,
+        "limite_dispersao_x": g.x0 + (0.65 * (g.ncols - 1) + 0.5) * g.cell,
+    }
+    pdf = build_pdf(results, out / "relatorio_poc.pdf", Path(__file__).parent / "docs",
+                    png_dir=out / "paginas" if args.png else None)
+    print(f"\nsaídas em {out.resolve()}\nrelatório: {pdf.resolve()}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 numpy>=1.26
 scikit-learn>=1.5
+matplotlib>=3.8   # relatório PDF
 # opcionais / próximas fases
-# matplotlib   # figura mapas.png
 # rasterio     # leitura de GeoTIFF (WorldClim)
 # pandas       # tabelas de ocorrência (GBIF/SpeciesLink)
 # elapid       # MaxEnt em Python
